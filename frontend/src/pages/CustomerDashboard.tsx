@@ -9,12 +9,52 @@ interface MockOrder {
   status: 'PENDING' | 'ASSIGNED' | 'PICKED_UP' | 'DELIVERED';
   pickup: string;
   delivery: string;
+  pickupLoc?: [number, number];
+  deliveryLoc?: [number, number];
   weight: number;
   price: number;
   eta: number; // minutes
   riderName?: string;
   riderLocation?: [number, number];
 }
+
+const MOCK_COORDINATES: { [key: string]: [number, number] } = {
+  'gopalan mall': [12.9932, 77.6602],
+  'gopalan signature mall': [12.9932, 77.6602],
+  'gopalan innovation mall': [12.9150, 77.6000],
+  'rv college of engineering': [12.9230, 77.4980],
+  'rvce': [12.9230, 77.4980],
+  'indiranagar': [12.9719, 77.6412],
+  'indiranagar warehouse': [12.9719, 77.6412],
+  'indiranagar warehouse hub, bangalore': [12.9719, 77.6412],
+  '80 feet rd, koramangala, bangalore': [12.9352, 77.6245],
+  'koramangala': [12.9352, 77.6245],
+  'koramangala warehouse': [12.9352, 77.6245],
+  'hsr layout': [12.9100, 77.6400],
+  'hsr layout sector 4': [12.9100, 77.6400],
+  'halasuru': [12.9750, 77.6250],
+  'rmz millenia, halasuru, bangalore': [12.9750, 77.6250],
+  'hebbal': [13.0350, 77.5970],
+  'hebbal warehouse': [13.0350, 77.5970],
+  'malleshwaram': [12.9980, 77.5700],
+  'malleshwaram 15th cross': [12.9980, 77.5700],
+};
+
+const getCoordinatesForAddress = (address: string): [number, number] => {
+  const clean = address.toLowerCase().trim();
+  
+  if (MOCK_COORDINATES[clean]) {
+    return MOCK_COORDINATES[clean];
+  }
+  
+  for (const key of Object.keys(MOCK_COORDINATES)) {
+    if (clean.includes(key) || key.includes(clean)) {
+      return MOCK_COORDINATES[key];
+    }
+  }
+  
+  return [12.9716, 77.5946]; // Bangalore center fallback
+};
 
 const CustomerDashboard: React.FC = () => {
   const { user, logout } = useAuth();
@@ -60,17 +100,26 @@ const CustomerDashboard: React.FC = () => {
     setPlacing(true);
     
     setTimeout(() => {
+      const pLoc = getCoordinatesForAddress(pickupAddress);
+      const dLoc = getCoordinatesForAddress(deliveryAddress);
+      const rLoc: [number, number] = [
+        (pLoc[0] + dLoc[0]) / 2,
+        (pLoc[1] + dLoc[1]) / 2
+      ];
+
       const price = 50 + (weight * 15) + (5 * 10); // Base fee + weight factor + distance factor
       const newOrder: MockOrder = {
         id: `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
         status: 'ASSIGNED',
         pickup: pickupAddress,
         delivery: deliveryAddress,
+        pickupLoc: pLoc,
+        deliveryLoc: dLoc,
         weight: weight,
         price: parseFloat(price.toFixed(2)),
         eta: 24,
         riderName: 'Rahul Kumar (AI Assigned)',
-        riderLocation: defaultRiderPos,
+        riderLocation: rLoc,
       };
       
       setActiveOrder(newOrder);
@@ -113,14 +162,14 @@ const CustomerDashboard: React.FC = () => {
     if (activeOrder) {
       list.push({
         id: 'order-pickup',
-        position: defaultWarehousePos,
+        position: activeOrder.pickupLoc || defaultWarehousePos,
         type: 'pickup',
         label: 'Pickup Location',
         info: activeOrder.pickup
       });
       list.push({
         id: 'order-delivery',
-        position: defaultDeliveryPos,
+        position: activeOrder.deliveryLoc || defaultDeliveryPos,
         type: 'delivery',
         label: 'Delivery Destination',
         info: activeOrder.delivery
@@ -141,11 +190,10 @@ const CustomerDashboard: React.FC = () => {
 
   const getRoutePath = (): [number, number][] => {
     if (!activeOrder) return [];
-    // Route from Indiranagar Hub to Rider to Delivery Destination
     return [
-      defaultWarehousePos,
-      defaultRiderPos,
-      defaultDeliveryPos
+      activeOrder.pickupLoc || defaultWarehousePos,
+      activeOrder.riderLocation || defaultRiderPos,
+      activeOrder.deliveryLoc || defaultDeliveryPos
     ];
   };
 

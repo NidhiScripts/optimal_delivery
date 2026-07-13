@@ -24,6 +24,43 @@ const RiderDashboard: React.FC = () => {
   const [safetyMode, setSafetyMode] = useState(false);
   const [breakStatus, setBreakStatus] = useState(false);
 
+  // Simulation States
+  const [simEvent, setSimEvent] = useState<string | null>(null);
+  const [simLogs, setSimLogs] = useState<string[]>([
+    '[SYSTEM] Simulation Engine Ready.',
+    '[SYSTEM] Choose a dynamic trigger to recalculate routes.'
+  ]);
+
+  const logSim = (msg: string) => {
+    setSimLogs(prev => [...prev.slice(-8), `[${new Date().toLocaleTimeString()}] ${msg}`]);
+  };
+
+  const handleTriggerSim = (type: string) => {
+    setSimEvent(type);
+    if (type === 'TRAFFIC') {
+      logSim('CONGESTION: Heavy gridlock on primary road.');
+      logSim('AI DECISION: Running A* reroute to bypass traffic.');
+      logSim('PATH UPDATE: Traffic detoured successfully.');
+    } else if (type === 'ACCIDENT') {
+      logSim('COLLISION: Road block reported at Halasuru corridor.');
+      logSim('AI DECISION: Detouring route around roadblock.');
+      logSim('PATH UPDATE: Detour computed. Safety index priority: ON.');
+    } else if (type === 'RAIN') {
+      logSim('WEATHER: Sudden heavy downpour warning.');
+      logSim('AI DECISION: Throttle speeds to 0.6x. Fuel usage +20%.');
+      logSim('SYSTEM ALERT: Increased road hazards. Stay safe.');
+    } else if (type === 'NEW_ORDER') {
+      logSim('ORDER ASSIGNED: Secondary dropoff waypoint insert.');
+      logSim('AI DECISION: Dynamic TSP path insertion via Indiranagar.');
+      logSim('PATH UPDATE: Waypoint active. Multi-stop path loaded.');
+    }
+  };
+
+  const handleResetSim = () => {
+    setSimEvent(null);
+    logSim('SYSTEM: Restored original direct delivery route.');
+  };
+
   // Active Job Offer State
   const [activeJob, setActiveJob] = useState<MockJob | null>({
     id: 'DEL-4903',
@@ -99,6 +136,26 @@ const RiderDashboard: React.FC = () => {
         label: 'Customer Dropoff',
         info: activeJob.delivery
       });
+
+      if (simEvent === 'ACCIDENT') {
+        list.push({
+          id: 'sim-accident',
+          position: [12.9690, 77.6220],
+          type: 'delivery',
+          label: '🚨 ROAD BLOCK: Accident',
+          info: 'Detour active'
+        });
+      }
+
+      if (simEvent === 'NEW_ORDER') {
+        list.push({
+          id: 'sim-new-order',
+          position: [12.9680, 77.6350],
+          type: 'pickup',
+          label: '📦 Extra Waypoint (Multi-Stop)',
+          info: 'High demand dispatch'
+        });
+      }
     }
 
     return list;
@@ -106,7 +163,36 @@ const RiderDashboard: React.FC = () => {
 
   const getRoutePath = (): [number, number][] => {
     if (!activeJob || activeJob.status !== 'ACCEPTED') return [];
-    // Route from Rider to Pickup to Delivery
+    
+    if (simEvent === 'TRAFFIC') {
+      return [
+        defaultRiderPos,
+        [12.9650, 77.6200],
+        [12.9730, 77.6350],
+        defaultWarehousePos,
+        defaultDeliveryPos
+      ];
+    }
+    
+    if (simEvent === 'ACCIDENT') {
+      return [
+        defaultRiderPos,
+        [12.9600, 77.6250],
+        [12.9700, 77.6450],
+        defaultWarehousePos,
+        defaultDeliveryPos
+      ];
+    }
+    
+    if (simEvent === 'NEW_ORDER') {
+      return [
+        defaultRiderPos,
+        defaultWarehousePos,
+        [12.9680, 77.6350],
+        defaultDeliveryPos
+      ];
+    }
+
     return [
       defaultRiderPos,
       defaultWarehousePos,
@@ -307,6 +393,58 @@ const RiderDashboard: React.FC = () => {
             >
               🚨 ACTIVATE RIDER SOS
             </button>
+          </div>
+
+          {/* AI Routing Simulator Console */}
+          <div className="bg-slate-950 border border-slate-800 rounded-2xl p-6 space-y-4">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400">AI Routing Simulator</h2>
+            
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <button
+                onClick={() => handleTriggerSim('TRAFFIC')}
+                className={`py-2 rounded-lg font-bold border transition-colors cursor-pointer text-center
+                  ${simEvent === 'TRAFFIC' ? 'bg-amber-600/20 text-amber-400 border-amber-500/30' : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'}`}
+              >
+                Traffic Jam
+              </button>
+              <button
+                onClick={() => handleTriggerSim('ACCIDENT')}
+                className={`py-2 rounded-lg font-bold border transition-colors cursor-pointer text-center
+                  ${simEvent === 'ACCIDENT' ? 'bg-rose-600/20 text-rose-400 border-rose-500/30' : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'}`}
+              >
+                Road Accident
+              </button>
+              <button
+                onClick={() => handleTriggerSim('RAIN')}
+                className={`py-2 rounded-lg font-bold border transition-colors cursor-pointer text-center
+                  ${simEvent === 'RAIN' ? 'bg-blue-600/20 text-blue-400 border-blue-500/30' : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'}`}
+              >
+                Downpour (Rain)
+              </button>
+              <button
+                onClick={() => handleTriggerSim('NEW_ORDER')}
+                className={`py-2 rounded-lg font-bold border transition-colors cursor-pointer text-center
+                  ${simEvent === 'NEW_ORDER' ? 'bg-emerald-600/20 text-emerald-400 border-emerald-500/30' : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'}`}
+              >
+                New Waypoint
+              </button>
+            </div>
+
+            {simEvent && (
+              <button
+                onClick={handleResetSim}
+                className="w-full py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-bold text-slate-300 transition-all cursor-pointer text-center"
+              >
+                Reset Event
+              </button>
+            )}
+
+            {/* Terminal log output */}
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 h-36 font-mono text-[10px] text-emerald-400 overflow-y-auto space-y-1 scrollbar-thin">
+              {simLogs.map((log, i) => (
+                <div key={i} className="leading-relaxed whitespace-pre-wrap">{log}</div>
+              ))}
+            </div>
           </div>
         </div>
 
