@@ -189,12 +189,12 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       safety: Math.round(94 + Math.random() * 5) // high streetlights, low crime density score
     };
 
-    // Hungarian logic: find nearest AVAILABLE rider
+    // Hungarian logic: find nearest ONLINE rider
     let assignedRider: Rider | undefined;
     let minDistance = Infinity;
 
     riders.forEach(r => {
-      if (r.status === 'AVAILABLE') {
+      if (r.status !== 'OFFLINE') {
         const rLatDiff = pLoc[0] - r.lat;
         const rLngDiff = pLoc[1] - r.lng;
         const dist = Math.sqrt(rLatDiff * rLatDiff + rLngDiff * rLngDiff);
@@ -242,8 +242,16 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const cancelOrder = (orderId: string) => {
     const order = orders.find(o => o.id === orderId);
     if (order && order.riderId) {
-      // Release rider
-      setRiders(prev => prev.map(r => r.id === order.riderId ? { ...r, status: 'AVAILABLE' } : r));
+      // Find remaining active dispatches for this rider (excluding the one being cancelled)
+      const otherJobs = orders.filter(o => 
+        o.riderId === order.riderId && 
+        o.status !== 'DELIVERED' && 
+        o.status !== 'CANCELLED' && 
+        o.id !== orderId
+      );
+      if (otherJobs.length === 0) {
+        setRiders(prev => prev.map(r => r.id === order.riderId ? { ...r, status: 'AVAILABLE' } : r));
+      }
     }
     setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'CANCELLED' } : o));
   };
@@ -251,13 +259,20 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const completeOrder = (orderId: string) => {
     const order = orders.find(o => o.id === orderId);
     if (order && order.riderId) {
-      // Calculate final stats and release rider
+      // Find remaining active dispatches for this rider (excluding the one being completed)
+      const otherJobs = orders.filter(o => 
+        o.riderId === order.riderId && 
+        o.status !== 'DELIVERED' && 
+        o.status !== 'CANCELLED' && 
+        o.id !== orderId
+      );
+
       setRiders(prev => prev.map(r => {
         if (r.id === order.riderId) {
           const fuelUsed = (order.comparison.ai.distance / r.mileage);
           return {
             ...r,
-            status: 'AVAILABLE',
+            status: otherJobs.length === 0 ? 'AVAILABLE' : 'BUSY',
             fuel: parseFloat(Math.max(0.2, r.fuel - fuelUsed).toFixed(2)),
             lat: order.deliveryLoc[0], // rider is now at the delivery dropoff coordinates!
             lng: order.deliveryLoc[1]
