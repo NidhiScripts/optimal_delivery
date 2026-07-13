@@ -1,0 +1,206 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      String   @default("CUSTOMER")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  customer  Customer?
+  rider     Rider?
+}
+
+model Customer {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone     String?
+  address   String?
+  latitude  Float?
+  longitude Float?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders    Order[]
+}
+
+model Rider {
+  id         String      @id @default(uuid())
+  userId     String      @unique
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone      String?
+  status     String      @default("OFFLINE")
+  
+  // Fuel & Vehicle stats
+  vehicleType String?    // e.g. BIKE, SCOOTER, VAN
+  vehicleId   String?    // link to Vehicle
+  mileage     Float       @default(40.0) // km per liter
+  fuel        Float       @default(5.0)  // current liters
+  currentLoad Float       @default(0.0)  // kg
+  
+  // Real-time location
+  currentLat  Float?
+  currentLng  Float?
+  safetyScore Float       @default(100.0)
+
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  deliveries Delivery[]
+  fuelLogs   FuelLog[]
+}
+
+model Vehicle {
+  id           String   @id @default(uuid())
+  plateNumber  String   @unique
+  model        String
+  type         String   // BIKE, SCOOTER, VAN
+  capacity     Float    // Max load in kg
+  mileage      Float    // km/l
+  fuelCapacity Float    // Liters
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Warehouse {
+  id        String   @id @default(uuid())
+  name      String
+  address   String
+  latitude  Float
+  longitude Float
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Order {
+  id            String      @id @default(uuid())
+  customerId    String
+  customer      Customer    @relation(fields: [customerId], references: [id])
+  status        String      @default("PENDING")
+  
+  pickupAddress String
+  pickupLat     Float
+  pickupLng     Float
+  
+  deliveryAddress String
+  deliveryLat     Float
+  deliveryLng     Float
+  
+  packageWeight Float       @default(1.0) // kg
+  packageVolume Float       @default(1.0) // liters/m3
+  price         Float       @default(0.0)
+  eta           Float?      // minutes
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  deliveries    Delivery[]
+}
+
+model Delivery {
+  id         String         @id @default(uuid())
+  orderId    String
+  order      Order          @relation(fields: [orderId], references: [id])
+  riderId    String?
+  rider      Rider?         @relation(fields: [riderId], references: [id])
+  status     String         @default("ASSIGNED")
+  
+  assignedAt DateTime       @default(now())
+  pickedUpAt DateTime?
+  deliveredAt DateTime?
+
+  route      Route?
+}
+
+model Route {
+  id             String   @id @default(uuid())
+  deliveryId     String   @unique
+  delivery       Delivery @relation(fields: [deliveryId], references: [id])
+  
+  pathJson       String   // Stringified list of lat-lng coordinates (GeoJSON)
+  distance       Float    // km
+  duration       Float    // minutes
+  fuelEstimated  Float    // liters
+  carbonEstimated Float   // kg CO2
+  
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  history        RouteHistory[]
+}
+
+model RouteHistory {
+  id         String   @id @default(uuid())
+  routeId    String
+  route      Route    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  riderId    String
+  latitude   Float
+  longitude  Float
+  recordedAt DateTime @default(now())
+}
+
+model ClusterHistory {
+  id         String   @id @default(uuid())
+  clusterId  String
+  centerLat  Float
+  centerLng  Float
+  orderIds   String   // Comma-separated or JSON list of Order UUIDs
+  createdAt  DateTime @default(now())
+}
+
+model FuelLog {
+  id         String   @id @default(uuid())
+  riderId    String
+  rider      Rider    @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  amount     Float    // Liters added
+  cost       Float    // Price paid
+  odometer   Float    // Current mileage reading
+  recordedAt DateTime @default(now())
+}
+
+model TrafficData {
+  id              String   @id @default(uuid())
+  startLat        Float
+  startLng        Float
+  endLat          Float
+  endLng          Float
+  congestionLevel String   // LOW, MEDIUM, HIGH
+  speedMultiplier Float    @default(1.0)
+  updatedAt       DateTime @updatedAt
+}
+
+model WeatherData {
+  id            String   @id @default(uuid())
+  latitude      Float
+  longitude     Float
+  condition     String   // CLEAR, RAIN, SNOW, WINDY
+  temperature   Float
+  precipitation Float    // mm
+  updatedAt     DateTime @updatedAt
+}
+
+model SafetyZone {
+  id                    String   @id @default(uuid())
+  name                  String
+  centerLat             Float
+  centerLng             Float
+  radius                Float    // meters
+  crimeRate             Float    // 0 to 1
+  streetLightsScore     Float    // 0 to 1
+  policeStationDistance Float    // km
+  crowdDensity          Float    // 0 to 1
+  safetyScore           Float    // 0 to 100
+  updatedAt             DateTime @updatedAt
+}
